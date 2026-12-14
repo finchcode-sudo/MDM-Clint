@@ -704,11 +704,46 @@ impl Lookup {
     }
 }
 
+/// The info hash (40 hex digits, lower case) a magnet names; `None` for any other form of it.
+fn btih_hex(magnet: &str) -> Option<String> {
+    let query = magnet.split_once('?')?.1;
+    query
+        .split('&')
+        .filter_map(|kv| kv.strip_prefix("xt=urn:btih:"))
+        .find(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+        .map(|h| h.to_ascii_lowercase())
+}
+
+/// The .torrent a public cache keeps for `hash`, if it has one. Asks only the hash, not the
+/// magnet's trackers or anything else of it, and takes only what looks like a bencoded
+/// dictionary of a sane size; `from_cache` checks the rest.
+async fn cached_torrent(hash: &str) -> Option<Vec<u8>> {
+    const MAX: usize = 8 * 1024 * 1024;
+    let client = mdm_engine::tls::configure(reqwest::Client::builder())
+        .timeout(Duration::from_secs(8))
+        .redirect(reqwest::redirect::Policy::limited(3))
+        .build()
+        .ok()?;
+    let url = format!(
+        "https://itorrents.org/torrent/{}.torrent",
+        hash.to_ascii_uppercase()
+    );
+    let resp = client.get(url).send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let bytes = resp.bytes().await.ok()?;
+    (bytes.len() <= MAX && bytes.first() == Some(&b'd')).then(|| bytes.to_vec())
+}
+
 pub struct Torrents {
     session: Arc<Session>,
     api: Api,
     /// Through a proxy: UDP trackers are dropped (`trackers::allowed`).
     proxied: bool,
+    /// A magnet's file list may be fetched from a public .torrent cache (`cached_torrent`): not
+    /// through a proxy (it would show this computer's address to the cache) and not offline.
+    meta_cache: bool,
     /// librqbit's saved state (`session.json`, and each torrent's .torrent and piece map).
     session_dir: PathBuf,
     /// Each checking torrent's bytes checked and when they last moved: librqbit leaves a check
@@ -1170,12 +1205,39 @@ impl Torrents {
             session,
             api,
             proxied,
+            meta_cache: !proxied && !cfg.offline,
             session_dir: cfg.state_dir.join("session"),
             checks,
             watch,
             pause_after_check: Default::default(),
             readding,
         })
+    }
+
+    /// The file list of `magnet` from a public .torrent cache (`cached_torrent`), read as any
+    /// .torrent is, and only if it is the torrent asked for. `None` for anything else, and the
+    /// peers are asked as before.
+    async fn from_cache(&self, magnet: &str) -> Option<AddTorrentResponse> {
+        let hash = btih_hex(magnet)?;
+        let bytes = cached_torrent(&hash).await?;
+        check_bytes(&bytes).ok()?;
+        let add = AddTorrent::from_bytes(trackers::filter_torrent(&bytes, self.proxied)?);
+        let opts = AddTorrentOptions {
+            list_only: true,
+            ..Default::default()
+        };
+        let res = tokio::time::timeout(
+            Duration::from_secs(10),
+            self.session.add_torrent(add, Some(opts)),
+        )
+        .await
+        .ok()?
+        .ok()?;
+        let same = matches!(
+            &res,
+            AddTorrentResponse::ListOnly(r) if r.info_hash.as_string().eq_ignore_ascii_case(&hash)
+        );
+        same.then_some(res)
     }
 
     /// The file list, without downloading. A magnet asks the swarm, for at most `wait`; how
@@ -1186,48 +1248,65 @@ impl Torrents {
         wait: Duration,
         lookup: Option<&Lookup>,
     ) -> Result<Meta, TorrentError> {
-        let add = match src {
-            // Only the trackers MDM may contact (#40, `trackers`).
-            Source::Magnet(m) => {
-                let m = trackers::filter_magnet(m, self.proxied);
-                let m = trackers::with_fallback(&m, self.proxied);
-                if let Some(l) = lookup {
-                    l.trackers
-                        .store(trackers::in_magnet(&m).len(), Ordering::Relaxed);
+        let p2p = async {
+            let add = match src {
+                // Only the trackers MDM may contact (#40, `trackers`).
+                Source::Magnet(m) => {
+                    let m = trackers::filter_magnet(m, self.proxied);
+                    let m = trackers::with_fallback(&m, self.proxied);
+                    if let Some(l) = lookup {
+                        l.trackers
+                            .store(trackers::in_magnet(&m).len(), Ordering::Relaxed);
+                    }
+                    AddTorrent::from_url(m)
                 }
-                AddTorrent::from_url(m)
-            }
-            Source::File(b) => {
-                // Read here before librqbit reads it (`check_pieces`).
-                check_bytes(b)?;
-                AddTorrent::from_bytes(
-                    trackers::filter_torrent(b, self.proxied).ok_or(TorrentError::NotATorrent)?,
-                )
-            }
-        };
-        if let Some(l) = lookup {
-            let dht = self.session.get_dht();
-            l.dht_on.store(dht.is_some(), Ordering::Relaxed);
-            if let Some(d) = dht {
-                let _ = l.dht.set(d.clone());
-            }
-        }
-        let opts = AddTorrentOptions {
-            list_only: true,
-            metadata_progress: lookup.map(|l| l.engine.clone()),
-            ..Default::default()
-        };
-        let res = tokio::time::timeout(wait, self.session.add_torrent(add, Some(opts)))
-            .await
-            .map_err(|_| TorrentError::MetadataTimeout)?
-            .map_err(|e| {
-                let text = format!("{e:#}");
-                if text.contains("decoding torrent") || text.contains("valid magnet") {
-                    TorrentError::NotATorrent
-                } else {
-                    engine(text)
+                Source::File(b) => {
+                    // Read here before librqbit reads it (`check_pieces`).
+                    check_bytes(b)?;
+                    AddTorrent::from_bytes(
+                        trackers::filter_torrent(b, self.proxied)
+                            .ok_or(TorrentError::NotATorrent)?,
+                    )
                 }
-            })?;
+            };
+            if let Some(l) = lookup {
+                let dht = self.session.get_dht();
+                l.dht_on.store(dht.is_some(), Ordering::Relaxed);
+                if let Some(d) = dht {
+                    let _ = l.dht.set(d.clone());
+                }
+            }
+            let opts = AddTorrentOptions {
+                list_only: true,
+                metadata_progress: lookup.map(|l| l.engine.clone()),
+                ..Default::default()
+            };
+            let res = tokio::time::timeout(wait, self.session.add_torrent(add, Some(opts)))
+                .await
+                .map_err(|_| TorrentError::MetadataTimeout)?
+                .map_err(|e| {
+                    let text = format!("{e:#}");
+                    if text.contains("decoding torrent") || text.contains("valid magnet") {
+                        TorrentError::NotATorrent
+                    } else {
+                        engine(text)
+                    }
+                })?;
+            Ok::<_, TorrentError>(res)
+        };
+        // A magnet whose .torrent a public cache has: its file list at once, not after the peers
+        // are found (that can take minutes, or never come). Both are asked together and the
+        // first to give a file list wins; a cache without it leaves the peers to answer.
+        let res = match src {
+            Source::Magnet(m) if self.meta_cache => {
+                tokio::pin!(p2p);
+                tokio::select! {
+                    Some(res) = self.from_cache(m) => res,
+                    res = &mut p2p => res?,
+                }
+            }
+            _ => p2p.await?,
+        };
         let AddTorrentResponse::ListOnly(r) = res else {
             return Err(engine("the torrent was started instead of listed"));
         };
