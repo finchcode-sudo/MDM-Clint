@@ -261,7 +261,21 @@ private fun MainActivity.setAddressBarText(formatted: String, isBottom: Boolean)
     }
 }
 
-internal fun MainActivity.navGoBack() { tabManager.activeTab?.webView?.let { if (it.canGoBack()) it.goBack() } }
+internal fun MainActivity.navGoBack() { tabManager.activeTab?.webView?.let { if (it.canGoBack()) it.goBackSkippingTraps() } }
+
+/**
+ * Some sites (Baidu's pages, for one) push extra history entries of the page you are already on,
+ * so Back only lands on the same page again. Go back past every entry with the same address
+ * (the part after # ignored) as the current one.
+ */
+internal fun android.webkit.WebView.goBackSkippingTraps() {
+    val list = copyBackForwardList()
+    val current = list.currentIndex
+    val here = list.currentItem?.url?.substringBefore('#')
+    var target = current - 1
+    while (target > 0 && here != null && list.getItemAtIndex(target).url?.substringBefore('#') == here) target--
+    if (target < 0 || target == current - 1) goBack() else goBackOrForward(target - current)
+}
 internal fun MainActivity.navGoForward() { tabManager.activeTab?.webView?.let { if (it.canGoForward()) it.goForward() } }
 internal fun MainActivity.navGoHome() { loadUrl(getHomepageUrl()) }
 internal fun MainActivity.navRefreshOrStop() {

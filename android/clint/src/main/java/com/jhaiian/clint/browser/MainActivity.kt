@@ -676,7 +676,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
                 val activeTab = tabManager.activeTab
                 val wv = activeTab?.webView
                 if (wv?.canGoBack() == true) {
-                    wv.goBack()
+                    wv.goBackSkippingTraps()
                     return
                 }
                 if (activeTab != null && closeTabOnBack(activeTab)) {
