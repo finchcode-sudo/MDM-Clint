@@ -133,7 +133,39 @@ class ClintWebView(context: Context) : WebView(context) {
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (parked) return false
         touchObserver?.invoke(event)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) lastTouchAt = android.os.SystemClock.uptimeMillis()
         return super.dispatchTouchEvent(event)
+    }
+
+    // 返回劫持：按返回后，页面自己（用户没碰屏幕）又往历史里塞了新记录，就再往回退过这些记录。
+    private var lastTouchAt = 0L
+    private var backAt = 0L
+    private var backState = 0
+    private var landingIndex = -1
+
+    fun markBackNavigation() {
+        backAt = android.os.SystemClock.uptimeMillis()
+        backState = 1
+    }
+
+    fun onHistoryUpdated(isReload: Boolean) {
+        if (backState == 0 || isReload) return
+        if (android.os.SystemClock.uptimeMillis() - backAt > 4000 || lastTouchAt > backAt) {
+            backState = 0
+            return
+        }
+        val index = copyBackForwardList().currentIndex
+        when {
+            backState == 1 -> {
+                landingIndex = index
+                backState = 2
+            }
+            index < landingIndex -> backState = 0
+            index > landingIndex -> {
+                val target = landingIndex - 1
+                if (target >= 0) goBackOrForward(target - index) else backState = 0
+            }
+        }
     }
 
     private var actualWindowVisibility = VISIBLE

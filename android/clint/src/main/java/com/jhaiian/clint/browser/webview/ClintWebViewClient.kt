@@ -151,6 +151,7 @@ class ClintWebViewClient(
 
     override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
         super.doUpdateVisitedHistory(view, url, isReload)
+        (view as? ClintWebView)?.onHistoryUpdated(isReload)
         val changed = cachedPageUrl?.substringBefore('#') != url.substringBefore('#')
         cachedPageUrl = url
         quiverGuardPageUrl = url

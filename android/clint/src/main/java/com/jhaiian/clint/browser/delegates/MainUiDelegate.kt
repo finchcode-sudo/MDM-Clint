@@ -269,6 +269,7 @@ internal fun MainActivity.navGoBack() { tabManager.activeTab?.webView?.let { if 
  * (the part after # ignored) as the current one.
  */
 internal fun android.webkit.WebView.goBackSkippingTraps() {
+    (this as? com.jhaiian.clint.browser.webview.ClintWebView)?.markBackNavigation()
     val list = copyBackForwardList()
     val current = list.currentIndex
     val here = list.currentItem?.url?.substringBefore('#')
