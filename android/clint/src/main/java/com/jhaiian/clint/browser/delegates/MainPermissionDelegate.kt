@@ -237,9 +237,20 @@ private fun MainActivity.showWebCameraAndMicDialog(request: PermissionRequest, r
     )
 }
 
+// 本次打开浏览器期间已经拒绝过位置的网站：不再弹窗（百度这类页面会一遍遍地要）。
+private val geoDeniedThisSession = HashSet<String>()
+
+internal fun markGeoDenied(origin: String) {
+    geoDeniedThisSession.add(originFromString(origin))
+}
+
 internal fun MainActivity.onWebGeolocationRequest(origin: String, callback: GeolocationPermissions.Callback) {
     val isIncognito = tabManager.activeTab?.isIncognito == true
     val rawOrigin = originFromString(origin)
+    if (rawOrigin in geoDeniedThisSession) {
+        callback.invoke(origin, false, false)
+        return
+    }
 
     if (!isIncognito) {
         val stored = SitePermissionManager.getState(this, rawOrigin, SitePermissionDatabase.TYPE_LOCATION)
@@ -285,6 +296,7 @@ internal fun MainActivity.onWebGeolocationRequest(origin: String, callback: Geol
                 onPositive = { webLocationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION) },
                 negativeLabel = getString(R.string.action_deny),
                 onNegative = {
+                    markGeoDenied(pendingWebGeoOrigin ?: "")
                     pendingWebGeoCallback?.invoke(pendingWebGeoOrigin ?: "", false, false)
                     pendingWebGeoOrigin = null
                     pendingWebGeoCallback = null
@@ -310,6 +322,7 @@ internal fun MainActivity.showWebLocationDialog(origin: String, callback: Geoloc
         },
         onDeny = { remember ->
             if (remember && !isIncognito) SitePermissionManager.setState(this, rawOrigin, SitePermissionDatabase.TYPE_LOCATION, SitePermissionDatabase.STATE_DENY)
+            markGeoDenied(origin)
             callback.invoke(origin, false, false)
         }
     )

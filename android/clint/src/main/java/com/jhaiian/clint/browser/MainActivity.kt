@@ -208,6 +208,7 @@ class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActivity,
         if (granted && origin != null && callback != null) {
             showWebLocationDialog(origin, callback)
         } else {
+            if (origin != null) markGeoDenied(origin)
             callback?.invoke(origin ?: "", false, false)
         }
     }
