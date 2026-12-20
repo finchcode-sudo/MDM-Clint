@@ -805,13 +805,8 @@ pub(crate) enum Tab {
 }
 
 impl Tab {
-    const ALL: [Tab; 5] = [
-        Tab::Downloads,
-        Tab::Home,
-        Tab::Browser,
-        Tab::Queues,
-        Tab::Settings,
-    ];
+    // No Browser here: the browser is the globe in the Downloads page's top bar.
+    const ALL: [Tab; 4] = [Tab::Downloads, Tab::Home, Tab::Queues, Tab::Settings];
 
     /// Its name in the bottom bar.
     pub(crate) fn label(self) -> &'static str {
@@ -4398,7 +4393,7 @@ mod tab_tests {
         assert_eq!(Tab::ALL[0], Tab::Downloads);
         assert_eq!(Tab::ALL[1], Tab::Home);
         assert_eq!(Tab::default(), Tab::Downloads);
-        assert_eq!(Tab::ALL.len(), 5);
+        assert_eq!(Tab::ALL.len(), 4);
         for (tab, name) in [
             (Tab::Home, "home"),
             (Tab::Downloads, "downloads"),
