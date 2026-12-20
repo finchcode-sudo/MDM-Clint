@@ -9,9 +9,6 @@ permissions:
   contents: read
 
 env:
-  # Upstream's 0.6.0 source, the release asset of this repository.
-  SRC_URL: https://github.com/finchcode-sudo/MDM-Clint/releases/download/mdm/misterdownloadmanager-0.6.0.zip
-  SRC_SHA256: f5a0a900c191118a78bfdc29b624715eb19dea37256ee6103bfd7835fcaa0aaf
   # The NDK android/app/build.gradle.kts names; Gradle 9.9.1 as the Clint branch uses (AGP 9.5.1).
   NDK_VERSION: "28.2.13676358"
   GRADLE_VERSION: "9.9.1"
@@ -21,31 +18,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      # This branch: port/ holds what is changed in 0.6.0 (the patch) and what is added to it.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          path: repo
           persist-credentials: false
-
-      # The browser (Clint): its source stays on android-2054, android/clint.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: android-2054
-          path: clint-branch
-          sparse-checkout: android/clint
-          persist-credentials: false
-
-      - name: 0.6.0 source with the browser and the patch
-        run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/src.zip" "$SRC_URL"
-          echo "$SRC_SHA256  $RUNNER_TEMP/src.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/src.zip" -d "$GITHUB_WORKSPACE"
-          mv "$GITHUB_WORKSPACE"/misterdownloadmanager-0.6.0 "$GITHUB_WORKSPACE/src"
-          cd "$GITHUB_WORKSPACE/src"
-          cp -r "$GITHUB_WORKSPACE/clint-branch/android/clint" android/clint
-          cp -r "$GITHUB_WORKSPACE/repo/port/overlay/." .
-          git apply --verbose "$GITHUB_WORKSPACE/repo/port/0.6.0.patch"
-          echo "SRC=$GITHUB_WORKSPACE/src" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -68,7 +43,6 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
 
       - name: Rust
-        working-directory: ${{ env.SRC }}
         run: |
           rustup show active-toolchain || rustup toolchain install
           rustup target add aarch64-linux-android
@@ -98,7 +72,6 @@ jobs:
           keytool -list -keystore ~/.android/debug.keystore -storepass android | tail -2
 
       - name: Build APK (full edition, arm64)
-        working-directory: ${{ env.SRC }}
         run: |
           # 每 30 秒记一次内存和磁盘，失败时日志里有依据
           while true; do free -h; df -h / | tail -1; sleep 30; done &
@@ -110,12 +83,12 @@ jobs:
 
       - name: APK
         run: |
-          apk=$(ls "$SRC"/android/app/build/outputs/apk/full/debug/*.apk)
+          apk=$(ls android/app/build/outputs/apk/full/debug/*.apk)
           ls -l "$apk"
           unzip -l "$apk" | grep -q "/libmdm.so" || { echo "no libmdm.so in $apk" >&2; exit 1; }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mdm-android-arm64
-          path: ${{ env.SRC }}/android/app/build/outputs/apk/full/debug/*.apk
+          path: android/app/build/outputs/apk/full/debug/*.apk
           if-no-files-found: error

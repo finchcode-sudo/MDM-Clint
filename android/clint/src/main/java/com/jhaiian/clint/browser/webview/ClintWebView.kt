@@ -1,0 +1,227 @@
+package com.jhaiian.clint.browser.webview
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.util.SparseArray
+import android.view.MotionEvent
+import android.view.ViewStructure
+import android.view.autofill.AutofillValue
+import android.webkit.WebView
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.jhaiian.clint.browser.media.TabAudioState
+
+class ClintWebView(context: Context) : WebView(context) {
+
+    @Volatile
+    var autofillAllowed: Boolean = true
+
+    var incognitoTab: Boolean = false
+
+    var findRequestHandler: ((String) -> Unit)? = null
+
+    override fun startActionMode(callback: android.view.ActionMode.Callback?, type: Int): android.view.ActionMode? {
+        val wrapped = if (callback != null && findRequestHandler != null) FindMenuCallback(callback) else callback
+        return super.startActionMode(wrapped, type)
+    }
+
+    private inner class FindMenuCallback(private val base: android.view.ActionMode.Callback) : android.view.ActionMode.Callback2() {
+        override fun onCreateActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean =
+            base.onCreateActionMode(mode, menu)
+
+        override fun onPrepareActionMode(mode: android.view.ActionMode, menu: android.view.Menu): Boolean {
+            val changed = base.onPrepareActionMode(mode, menu)
+            if (menu.findItem(FIND_MENU_ID) != null) return changed
+            menu.add(android.view.Menu.NONE, FIND_MENU_ID, FIND_MENU_ORDER, context.getString(com.jhaiian.clint.R.string.menu_find_in_page))
+                .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_NEVER)
+            return true
+        }
+
+        override fun onActionItemClicked(mode: android.view.ActionMode, item: android.view.MenuItem): Boolean {
+            if (item.itemId != FIND_MENU_ID) return base.onActionItemClicked(mode, item)
+            evaluateJavascript("window.getSelection().toString()") { raw ->
+                val text = runCatching { org.json.JSONTokener(raw.orEmpty()).nextValue() as? String }.getOrNull()
+                    ?.replace(Regex("\\s+"), " ")?.trim()?.take(FIND_SELECTION_MAX_CHARS).orEmpty()
+                if (text.isNotEmpty()) findRequestHandler?.invoke(text)
+            }
+            mode.finish()
+            return true
+        }
+
+        override fun onDestroyActionMode(mode: android.view.ActionMode) {
+            base.onDestroyActionMode(mode)
+        }
+
+        override fun onGetContentRect(mode: android.view.ActionMode, view: android.view.View, outRect: android.graphics.Rect) {
+            if (base is android.view.ActionMode.Callback2) base.onGetContentRect(mode, view, outRect) else super.onGetContentRect(mode, view, outRect)
+        }
+    }
+
+    private companion object {
+        const val FIND_MENU_ID = 0x4C46
+        const val FIND_MENU_ORDER = 100
+        const val FIND_SELECTION_MAX_CHARS = 200
+    }
+
+    override fun onCreateInputConnection(outAttrs: android.view.inputmethod.EditorInfo): android.view.inputmethod.InputConnection? {
+        val connection = super.onCreateInputConnection(outAttrs)
+        if (incognitoTab && com.jhaiian.clint.privacy.IncognitoKeyboard.isEnabled(context)) {
+            com.jhaiian.clint.privacy.IncognitoKeyboard.apply(outAttrs)
+        }
+        return connection
+    }
+
+    var scrollListener: ((Int, Int) -> Unit)? = null
+    var touchObserver: ((MotionEvent) -> Unit)? = null
+
+    private var touchDownTime = -1L
+    private var touchStartedAtTop = false
+    private var touchOverscrolledTop = false
+
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+        super.onScrollChanged(l, t, oldl, oldt)
+        scrollListener?.invoke(t, oldt)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            touchDownTime = event.downTime
+            touchStartedAtTop = !canScrollVertically(-1)
+            touchOverscrolledTop = false
+        }
+        return super.onTouchEvent(event)
+    }
+
+    override fun onOverScrolled(scrollX: Int, scrollY: Int, clampedX: Boolean, clampedY: Boolean) {
+        super.onOverScrolled(scrollX, scrollY, clampedX, clampedY)
+        if (clampedY && scrollY <= 0 && touchStartedAtTop) touchOverscrolledTop = true
+    }
+
+    fun pullToRefreshVerdict(downTime: Long): Boolean? = when {
+        downTime != touchDownTime -> null
+        !touchStartedAtTop -> false
+        touchOverscrolledTop -> true
+        else -> null
+    }
+
+    var destroyListener: (() -> Unit)? = null
+
+    val translator = com.jhaiian.clint.translation.PageTranslator(this)
+
+    val audioState = TabAudioState()
+
+    private val nativeMuteSupported: Boolean by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO) }
+
+    fun setAudioMuted(muted: Boolean) {
+        audioState.muted = muted
+        if (nativeMuteSupported) {
+            WebViewCompat.setAudioMuted(this, muted)
+        } else {
+            evaluateJavascript(TabMediaControl.muteScript(muted), null)
+        }
+    }
+
+    fun reapplyAudioMute() {
+        if (audioState.muted && !nativeMuteSupported) evaluateJavascript(TabMediaControl.muteScript(true), null)
+    }
+
+    var keepVisibleInBackground: () -> Boolean = { false }
+
+    var parked: Boolean = false
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (parked) return false
+        touchObserver?.invoke(event)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) lastTouchAt = android.os.SystemClock.uptimeMillis()
+        return super.dispatchTouchEvent(event)
+    }
+
+    // 返回劫持：按返回后，页面自己（用户没碰屏幕）又往历史里塞了新记录，就再往回退过这些记录。
+    private var lastTouchAt = 0L
+    private var backAt = 0L
+    private var backState = 0
+    private var landingIndex = -1
+
+    fun markBackNavigation() {
+        backAt = android.os.SystemClock.uptimeMillis()
+        backState = 1
+    }
+
+    fun onHistoryUpdated(isReload: Boolean) {
+        if (backState == 0 || isReload) return
+        if (android.os.SystemClock.uptimeMillis() - backAt > 4000 || lastTouchAt > backAt) {
+            backState = 0
+            return
+        }
+        val index = copyBackForwardList().currentIndex
+        when {
+            backState == 1 -> {
+                landingIndex = index
+                backState = 2
+            }
+            index < landingIndex -> backState = 0
+            index > landingIndex -> {
+                val target = landingIndex - 1
+                if (target >= 0) goBackOrForward(target - index) else backState = 0
+            }
+        }
+    }
+
+    private var actualWindowVisibility = VISIBLE
+    private var appliedWindowVisibility = VISIBLE
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        actualWindowVisibility = visibility
+        appliedWindowVisibility = effectiveWindowVisibility()
+        super.onWindowVisibilityChanged(appliedWindowVisibility)
+    }
+
+    fun refreshWindowVisibility() {
+        val effective = effectiveWindowVisibility()
+        if (effective == appliedWindowVisibility) return
+        appliedWindowVisibility = effective
+        super.onWindowVisibilityChanged(effective)
+    }
+
+    private fun effectiveWindowVisibility(): Int =
+        if (actualWindowVisibility != VISIBLE && keepVisibleInBackground()) VISIBLE else actualWindowVisibility
+
+    override fun destroy() {
+        scrollListener = null
+        touchObserver = null
+        findRequestHandler = null
+        translator.destroy()
+        destroyListener?.let { listener ->
+            destroyListener = null
+            listener()
+        }
+        super.destroy()
+    }
+
+    /** 这次打开是浏览器自己发起的（输入网址、点书签等），它的服务器跳转不算网页乱跳。 */
+    var userNavigation: Boolean = false
+
+    override fun loadUrl(url: String) {
+        if (url.startsWith("http", ignoreCase = true)) userNavigation = true
+        super.loadUrl(upgradeForHttpsOnly(url))
+    }
+
+    override fun loadUrl(url: String, additionalHttpHeaders: Map<String, String>) {
+        if (url.startsWith("http", ignoreCase = true)) userNavigation = true
+        super.loadUrl(upgradeForHttpsOnly(url), additionalHttpHeaders)
+    }
+
+    private fun upgradeForHttpsOnly(url: String): String =
+        (webViewClient as? ClintWebViewClient)?.upgradeForHttpsOnly(url) ?: url
+
+    override fun onProvideAutofillVirtualStructure(structure: ViewStructure?, flags: Int) {
+        if (!autofillAllowed) return
+        super.onProvideAutofillVirtualStructure(structure, flags)
+    }
+
+    override fun autofill(values: SparseArray<AutofillValue>) {
+        if (!autofillAllowed) return
+        super.autofill(values)
+    }
+}
