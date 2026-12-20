@@ -250,23 +250,10 @@ index 084a320..1ddd8eb 100644
 -include(":app")
 +include(":app", ":clint")
 diff --git a/crates/android/src/lib.rs b/crates/android/src/lib.rs
-index 6f77093..f5191a7 100644
+index 6f77093..4ea9801 100644
 --- a/crates/android/src/lib.rs
 +++ b/crates/android/src/lib.rs
-@@ -572,6 +572,12 @@ impl mdm_app::android::Host for JavaHost {
-         }
-     }
- 
-+    fn browser_downloads(&self) -> Option<String> {
-+        self.call("browserDownloads", [None, None, None, None])
-+            .ok()
-+            .flatten()
-+    }
-+
-     fn pick(&self, kind: &str, dir: Option<&str>) -> Option<String> {
-         match self.call("pick", [Some(kind), dir, None, None]) {
-             Ok(path) => path,
-@@ -586,6 +592,10 @@ impl mdm_app::android::Host for JavaHost {
+@@ -586,6 +586,10 @@ impl mdm_app::android::Host for JavaHost {
          self.call("clipboard", [Some(op), text, None, None])
      }
  
@@ -277,7 +264,7 @@ index 6f77093..f5191a7 100644
      fn status(&self, line: &str, stop: &str) {
          if let Err(e) = self.call("status", [Some(line), Some(stop), None, None]) {
              log::warn!("the downloads' notification: {e}");
-@@ -700,6 +710,33 @@ pub extern "system" fn Java_com_misterdownloadmanager_android_MainActivity_nativ
+@@ -700,6 +704,33 @@ pub extern "system" fn Java_com_misterdownloadmanager_android_MainActivity_nativ
      .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
  }
  
