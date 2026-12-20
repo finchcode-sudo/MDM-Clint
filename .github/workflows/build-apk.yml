@@ -12,9 +12,9 @@ env:
   # Upstream's 0.6.0 source, the release asset of this repository.
   SRC_URL: https://github.com/finchcode-sudo/MDM-Clint/releases/download/mdm/misterdownloadmanager-0.6.0.zip
   SRC_SHA256: f5a0a900c191118a78bfdc29b624715eb19dea37256ee6103bfd7835fcaa0aaf
-  # The NDK android/app/build.gradle.kts names, and the Gradle upstream builds it with.
+  # The NDK android/app/build.gradle.kts names; Gradle 9.9.1 as the Clint branch uses (AGP 9.5.1).
   NDK_VERSION: "28.2.13676358"
-  GRADLE_VERSION: "8.14.3"
+  GRADLE_VERSION: "9.9.1"
 
 jobs:
   apk:
@@ -43,9 +43,6 @@ jobs:
           mv "$GITHUB_WORKSPACE"/misterdownloadmanager-0.6.0 "$GITHUB_WORKSPACE/src"
           cd "$GITHUB_WORKSPACE/src"
           cp -r "$GITHUB_WORKSPACE/clint-branch/android/clint" android/clint
-          # AGP 8 needs Kotlin's own plugin in the module (the branch's AGP 9 has it built in).
-          grep -q 'org.jetbrains.kotlin.android' android/clint/build.gradle.kts ||
-            sed -i 's|    id("com.android.library")|    id("com.android.library")\n    id("org.jetbrains.kotlin.android")|' android/clint/build.gradle.kts
           cp -r "$GITHUB_WORKSPACE/repo/port/overlay/." .
           git apply --verbose "$GITHUB_WORKSPACE/repo/port/0.6.0.patch"
           echo "SRC=$GITHUB_WORKSPACE/src" >> "$GITHUB_ENV"

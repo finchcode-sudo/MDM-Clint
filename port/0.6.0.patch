@@ -1,8 +1,16 @@
 diff --git a/android/app/build.gradle.kts b/android/app/build.gradle.kts
-index 14f69b5..c90386d 100644
+index 14f69b5..0563dd1 100644
 --- a/android/app/build.gradle.kts
 +++ b/android/app/build.gradle.kts
-@@ -126,7 +126,7 @@ val editions = mapOf(
+@@ -6,7 +6,6 @@ import java.util.zip.ZipFile
+ 
+ plugins {
+     id("com.android.application")
+-    id("org.jetbrains.kotlin.android")
+ }
+ 
+ val repoRoot: File = rootProject.projectDir.parentFile
+@@ -126,7 +125,7 @@ val editions = mapOf(
  
  android {
      namespace = "com.misterdownloadmanager.android"
@@ -11,7 +19,36 @@ index 14f69b5..c90386d 100644
      // The NDK cargo-ndk builds libmdm.so with; AGP strips the libraries with its tools.
      ndkVersion = "28.2.13676358"
  
-@@ -224,6 +224,9 @@ android {
+@@ -203,27 +202,30 @@ android {
+     sourceSets {
+         getByName("main") {
+             // 7-Zip, built from its source (build7zip, below), in both editions.
+-            jniLibs.srcDir(layout.buildDirectory.dir("generated/sevenZipJniLibs"))
++            jniLibs.srcDir(layout.buildDirectory.dir("generated/sevenZipJniLibs").get().asFile)
+             // yt-dlp's Python and QuickJS (unpackHelpers, below), in both editions.
+-            jniLibs.srcDir(layout.buildDirectory.dir("generated/helperJniLibs"))
++            jniLibs.srcDir(layout.buildDirectory.dir("generated/helperJniLibs").get().asFile)
+             // MDM's own ffmpeg (slimFfmpeg, below), in both editions.
+-            jniLibs.srcDir(layout.buildDirectory.dir("generated/ffmpegJniLibs"))
++            jniLibs.srcDir(layout.buildDirectory.dir("generated/ffmpegJniLibs").get().asFile)
+             // The licences the app carries (noticeAssets, build7zip and slimFfmpeg, below).
+-            assets.srcDir(layout.buildDirectory.dir("generated/noticeAssets"))
+-            assets.srcDir(layout.buildDirectory.dir("generated/sevenZipAssets"))
+-            assets.srcDir(layout.buildDirectory.dir("generated/ffmpegAssets"))
++            assets.srcDir(layout.buildDirectory.dir("generated/noticeAssets").get().asFile)
++            assets.srcDir(layout.buildDirectory.dir("generated/sevenZipAssets").get().asFile)
++            assets.srcDir(layout.buildDirectory.dir("generated/ffmpegAssets").get().asFile)
+         }
+         editions.forEach { (name, edition) ->
+             getByName(name) {
+                 // libmdm.so as this edition builds it (cargoBuild<Edition>, below).
+-                jniLibs.srcDir(layout.buildDirectory.dir("generated/rust/$name"))
++                jniLibs.srcDir(layout.buildDirectory.dir("generated/rust/$name").get().asFile)
+                 // The frozen yt-dlp (bundleYtDlp, below).
+-                if (edition.bundledYtDlp) jniLibs.srcDir(layout.buildDirectory.dir("generated/ytdlpJniLibs"))
++                if (edition.bundledYtDlp) jniLibs.srcDir(layout.buildDirectory.dir("generated/ytdlpJniLibs").get().asFile)
+             }
+         }
      }
  
      packaging {
@@ -21,7 +58,7 @@ index 14f69b5..c90386d 100644
          // The helper programs (python, ffmpeg, ffprobe, 7zz) are executables packed as lib*.so:
          // they must be extracted to nativeLibraryDir to run (Android 10+ runs no file the app
          // writes itself).
-@@ -240,6 +243,8 @@ kotlin {
+@@ -240,6 +242,8 @@ kotlin {
  }
  
  dependencies {
@@ -181,19 +218,19 @@ index 25f4907..1ae6dd3 100644
              "url" -> Uri.parse(target).takeIf { it.scheme == "http" || it.scheme == "https" }
                  ?.let { Intent(Intent.ACTION_VIEW, it).addCategory(Intent.CATEGORY_BROWSABLE) }
 diff --git a/android/build.gradle.kts b/android/build.gradle.kts
-index 300289d..c061856 100644
+index 300289d..0233785 100644
 --- a/android/build.gradle.kts
 +++ b/android/build.gradle.kts
-@@ -1,4 +1,6 @@
+@@ -1,4 +1,5 @@
  plugins {
-     id("com.android.application") version "8.13.2" apply false
+-    id("com.android.application") version "8.13.2" apply false
 -    id("org.jetbrains.kotlin.android") version "2.3.21" apply false
-+    id("com.android.library") version "8.13.2" apply false
-+    id("org.jetbrains.kotlin.android") version "2.4.21" apply false
++    id("com.android.application") version "9.5.1" apply false
++    id("com.android.library") version "9.5.1" apply false
 +    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21" apply false
  }
 diff --git a/android/gradle.properties b/android/gradle.properties
-index dc65c62..89e6783 100644
+index dc65c62..fe5d95a 100644
 --- a/android/gradle.properties
 +++ b/android/gradle.properties
 @@ -1,4 +1,4 @@
@@ -202,13 +239,6 @@ index dc65c62..89e6783 100644
  android.useAndroidX=true
  android.nonTransitiveRClass=true
  kotlin.code.style=official
-@@ -8,3 +8,6 @@ kotlin.code.style=official
- # against a local server answering 429 four times: the defaults failed, these resolved.
- systemProp.org.gradle.internal.repository.max.tentatives=8
- systemProp.org.gradle.internal.repository.initial.backoff=1000
-+
-+# Clint (the built-in browser) compiles against API 37, newer than this AGP lists.
-+android.suppressUnsupportedCompileSdk=37
 diff --git a/android/settings.gradle.kts b/android/settings.gradle.kts
 index 084a320..1ddd8eb 100644
 --- a/android/settings.gradle.kts
