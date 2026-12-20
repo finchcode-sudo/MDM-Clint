@@ -6,37 +6,113 @@ on:
 permissions:
   contents: read
 
+env:
+  # Upstream's 0.6.0 source, the release asset of this repository.
+  SRC_URL: https://github.com/finchcode-sudo/MDM-Clint/releases/download/mdm/misterdownloadmanager-0.6.0.zip
+  SRC_SHA256: f5a0a900c191118a78bfdc29b624715eb19dea37256ee6103bfd7835fcaa0aaf
+  # The NDK android/app/build.gradle.kts names, and the Gradle upstream builds it with.
+  NDK_VERSION: "28.2.13676358"
+  GRADLE_VERSION: "8.14.3"
+
 jobs:
   apk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
-      # anefzaoui/misterdownloadmanager PR #2054 (Android app), pinned commit
+      # This branch: port/ holds what is changed in 0.6.0 (the patch) and what is added to it.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: repo
+          persist-credentials: false
+
+      # The browser (Clint): its source stays on android-2054, android/clint.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: android-2054
+          path: clint-branch
+          sparse-checkout: android/clint
           persist-credentials: false
+
+      - name: 0.6.0 source with the browser and the patch
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/src.zip" "$SRC_URL"
+          echo "$SRC_SHA256  $RUNNER_TEMP/src.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/src.zip" -d "$GITHUB_WORKSPACE"
+          mv "$GITHUB_WORKSPACE"/misterdownloadmanager-0.6.0 "$GITHUB_WORKSPACE/src"
+          cd "$GITHUB_WORKSPACE/src"
+          cp -r "$GITHUB_WORKSPACE/clint-branch/android/clint" android/clint
+          # AGP 8 needs Kotlin's own plugin in the module (the branch's AGP 9 has it built in).
+          grep -q 'org.jetbrains.kotlin.android' android/clint/build.gradle.kts ||
+            sed -i 's|    id("com.android.library")|    id("com.android.library")\n    id("org.jetbrains.kotlin.android")|' android/clint/build.gradle.kts
+          cp -r "$GITHUB_WORKSPACE/repo/port/overlay/." .
+          git apply --verbose "$GITHUB_WORKSPACE/repo/port/0.6.0.patch"
+          echo "SRC=$GITHUB_WORKSPACE/src" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
 
       - name: Android SDK and NDK
         run: |
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKM" --licenses > /dev/null
-          "$SDKM" "ndk;28.2.13676358" "platforms;android-36"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
-          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "ndk;$NDK_VERSION" "platforms;android-37" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
 
       - name: Rust
+        working-directory: ${{ env.SRC }}
         run: |
           rustup show active-toolchain || rustup toolchain install
           rustup target add aarch64-linux-android
-          cargo install cargo-ndk --locked
+          cargo install cargo-ndk --version 4.1.2 --locked
 
-      - name: Build APK (arm64)
-        working-directory: android
-        run: ./gradlew assembleDebug --no-daemon -Pmdm.abis=arm64-v8a
+      # CMake and libclang for BoringSSL; the rest for MDM's own ffmpeg, which Gradle builds
+      # from tools/ffmpeg/build.sh when no prebuilt zip is given.
+      - name: Linux packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends cmake libclang-dev nasm meson ninja-build pkg-config zip
+
+      # 编译机器之前被关闭过，怀疑内存不够：加交换空间
+      - name: Add swap
+        run: |
+          sudo fallocate -l 8G /mnt/mdm-swap
+          sudo chmod 600 /mnt/mdm-swap
+          sudo mkswap /mnt/mdm-swap
+          sudo swapon /mnt/mdm-swap
+          free -h
+
+      - name: Fixed debug signing key
+        run: |
+          # 每次编译用同一把签名，新 APK 才能直接覆盖安装（密码都是 android）
+          mkdir -p ~/.android
+          echo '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' | base64 -d > ~/.android/debug.keystore
+          keytool -list -keystore ~/.android/debug.keystore -storepass android | tail -2
+
+      - name: Build APK (full edition, arm64)
+        working-directory: ${{ env.SRC }}
+        run: |
+          # 每 30 秒记一次内存和磁盘，失败时日志里有依据
+          while true; do free -h; df -h / | tail -1; sleep 30; done &
+          monitor=$!
+          trap 'kill $monitor' EXIT
+          # The browser's libraries are not in upstream's dependency checksums: verification off.
+          gradle -p android assembleFullDebug --no-daemon --dependency-verification=off \
+            -Pmdm.abis=arm64-v8a -Pmdm.cargoProfile=android-ci -Pmdm.versionCode=1
+
+      - name: APK
+        run: |
+          apk=$(ls "$SRC"/android/app/build/outputs/apk/full/debug/*.apk)
+          ls -l "$apk"
+          unzip -l "$apk" | grep -q "/libmdm.so" || { echo "no libmdm.so in $apk" >&2; exit 1; }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mdm-android-arm64
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: ${{ env.SRC }}/android/app/build/outputs/apk/full/debug/*.apk
           if-no-files-found: error
