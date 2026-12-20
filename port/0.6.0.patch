@@ -154,7 +154,7 @@ index fd07247..1f27d47 100644
      private external fun nativeSelection(what: String, text: String?)
  
 diff --git a/android/app/src/main/java/com/misterdownloadmanager/android/Platform.kt b/android/app/src/main/java/com/misterdownloadmanager/android/Platform.kt
-index 25f4907..9513b0d 100644
+index 25f4907..1ae6dd3 100644
 --- a/android/app/src/main/java/com/misterdownloadmanager/android/Platform.kt
 +++ b/android/app/src/main/java/com/misterdownloadmanager/android/Platform.kt
 @@ -113,6 +113,7 @@ object Platform {
@@ -165,10 +165,14 @@ index 25f4907..9513b0d 100644
              "downloads" -> {
                  Notices.update(app, a.orEmpty())
                  "ok:"
-@@ -339,6 +340,10 @@ object Opener {
+@@ -339,6 +340,14 @@ object Opener {
  
      fun open(context: Context, kind: String, target: String) {
          val intent = when (kind) {
++            // The built-in browser (Clint's), in MDM's own task: one card in Recents.
++            "browser" -> Intent()
++                .setClassName(context.packageName, "com.jhaiian.clint.browser.MainActivity")
++                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 +            // The built-in browser's downloads page, in MDM's own task.
 +            "browserDownloads" -> Intent()
 +                .setClassName(context.packageName, "com.jhaiian.clint.downloads.DownloadsActivity")
@@ -328,13 +332,23 @@ index 73854d9..96e9038 100644
  /// the app's cache: Add torrent opens for it, as for one given on the desktop's command line.
  pub fn file_given(path: &str) {
 diff --git a/crates/app/src/launch.rs b/crates/app/src/launch.rs
-index b02b21c..c5fdeae 100644
+index b02b21c..bfa213d 100644
 --- a/crates/app/src/launch.rs
 +++ b/crates/app/src/launch.rs
-@@ -89,6 +89,16 @@ fn open_folder_with(
+@@ -89,6 +89,26 @@ fn open_folder_with(
      });
  }
  
++/// The app's built-in browser (the phone's top bar globe). Only Android has one.
++pub fn open_browser() {
++    #[cfg(target_os = "android")]
++    spawn("browser", || {
++        if let Err(e) = crate::android::open_with_system("browser", "") {
++            tracing::warn!("the built-in browser: {e}");
++        }
++    });
++}
++
 +/// The built-in browser's downloads page (a tap on one of its downloads on the home screen).
 +pub fn open_browser_downloads() {
 +    #[cfg(target_os = "android")]
@@ -349,7 +363,7 @@ index b02b21c..c5fdeae 100644
  /// Never in an off-screen test run (MDM_OFFSCREEN), whose clicks come from scripts, not from a
  /// person at the browser: its log says what would have opened.
 diff --git a/crates/app/src/phone.rs b/crates/app/src/phone.rs
-index 3bedccd..1ec2eb8 100644
+index 3bedccd..98a9bba 100644
 --- a/crates/app/src/phone.rs
 +++ b/crates/app/src/phone.rs
 @@ -1221,7 +1221,29 @@ impl App {
@@ -396,7 +410,45 @@ index 3bedccd..1ec2eb8 100644
                      // The first start's empty list: what goes here, and the one next step.
                      if crate::phonekit::empty_state(
                          ui,
-@@ -3060,6 +3086,8 @@ struct ListTouch {
+@@ -1379,6 +1405,8 @@ impl App {
+         let more_at =
+             egui::Rect::from_min_size(pos2(top.max.x - 6.0 - side, y0), egui::vec2(side, side));
+         let second_at = more_at.translate(egui::vec2(-side, 0.0));
++        // The built-in browser's globe, left of search.
++        let globe_at = second_at.translate(egui::vec2(-side, 0.0));
+         let lead_at = egui::Rect::from_min_size(pos2(top.min.x + 4.0, y0), egui::vec2(side, side));
+         let picked_n = self.selection.ids().len() as u64;
+         // Search: the file names that have what is typed (the desktop's File Name filter).
+@@ -1487,7 +1515,8 @@ impl App {
+             } else {
+                 crate::i18n::t("Downloads").to_owned()
+             };
+-            bar_title(ui, top, tx, &title, second_at.min.x - 4.0 - tx);
++            let end = if picking || queues { second_at.min.x } else { globe_at.min.x };
++            bar_title(ui, top, tx, &title, end - 4.0 - tx);
+         }
+         if picking
+             && bar_button(
+@@ -1500,6 +1529,18 @@ impl App {
+         {
+             self.selection.apply(crate::selection::Pick::All, &ids);
+         }
++        if !picking && !searching && !queues {
++            // i18n: the phone's top bar: a button that opens the app's browser
++            if bar_button(
++                ui,
++                globe_at,
++                "phone-browser",
++                Glyph::Globe,
++                crate::i18n::t("Browser"),
++            ) {
++                crate::launch::open_browser();
++            }
++        }
+         if !picking && !searching {
+             // i18n: the phone's top bar: a button that searches the downloads by name
+             if bar_button(
+@@ -3060,6 +3101,8 @@ struct ListTouch {
      menu: Option<(usize, Pos2)>,
      /// A row's own button tapped, for a row in this state: Pause, Resume, or its folder.
      action: Option<(usize, RowState)>,
@@ -405,7 +457,7 @@ index 3bedccd..1ec2eb8 100644
  }
  
  /// What a row's own button does ([`phone_list`]).
-@@ -3145,6 +3173,121 @@ fn when_on(
+@@ -3145,6 +3188,121 @@ fn when_on(
      }
  }
  
@@ -527,7 +579,7 @@ index 3bedccd..1ec2eb8 100644
  /// When the next scheduled queue starts, as the phone's Home page says it (`App::phone_home`):
  /// the time alone today, "Tomorrow" and the time, else the day as a finished row says it
  /// ([`when_on`]: "2 March", the year when it isn't this one) and the time.
-@@ -3402,7 +3545,13 @@ fn picking_id() -> egui::Id {
+@@ -3402,7 +3560,13 @@ fn picking_id() -> egui::Id {
  /// at its end its own button (Pause, Resume, or its folder; [`RowState`]). In selection mode
  /// (`picking`) a check circle takes the tile's place and the picked rows are tinted. Room is
  /// left under the last row for Add link.
@@ -542,7 +594,7 @@ index 3bedccd..1ec2eb8 100644
      use crate::phonekit::{self as kit, Type};
      let t = kit::tones();
      let mut touch = ListTouch::default();
-@@ -3415,6 +3564,12 @@ fn phone_list(ui: &mut Ui, rows: &[PhoneRow], selected: &[bool], picking: bool)
+@@ -3415,6 +3579,12 @@ fn phone_list(ui: &mut Ui, rows: &[PhoneRow], selected: &[bool], picking: bool)
              .auto_shrink([false, false]),
          |ui| {
              ui.spacing_mut().item_spacing.y = 0.0;
@@ -555,6 +607,23 @@ index 3bedccd..1ec2eb8 100644
              for (i, row) in rows.iter().enumerate() {
                  // Laid out first: the row is as tall as its name (two lines at most), its bar and
                  // its line need, at least Material's two-line row.
+@@ -3740,6 +3910,8 @@ enum Glyph {
+     SelectAll,
+     /// A magnifying glass: search the list.
+     Search,
++    /// A globe: the app's browser.
++    Globe,
+ }
+ 
+ /// A square button of a top bar at English `at`, named `label` for a screen reader; true when
+@@ -3758,6 +3930,7 @@ fn bar_button(
+         Glyph::Back => Ico::Back,
+         Glyph::SelectAll => Ico::SelectAll,
+         Glyph::Search => Ico::Search,
++        Glyph::Globe => Ico::Globe,
+     };
+     crate::phonekit::icon_button(
+         ui,
 diff --git a/crates/tools/src/video.rs b/crates/tools/src/video.rs
 index 16f3a4e..dfa1eea 100644
 --- a/crates/tools/src/video.rs
