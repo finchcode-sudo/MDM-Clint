@@ -63,7 +63,11 @@ jobs:
         run: |
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKM" --licenses > /dev/null || true
-          "$SDKM" "ndk;$NDK_VERSION" "platforms;android-37" > /dev/null
+          "$SDKM" "ndk;$NDK_VERSION" > /dev/null
+          # API 37's package name (android-37 or android-37.0) is the SDK's own to say.
+          pkg=$("$SDKM" --list 2>/dev/null | grep -o 'platforms;android-37[0-9.]*' | sort -u | head -1 || true)
+          echo "API 37 package: ${pkg:-none listed (Gradle downloads it)}"
+          if [ -n "$pkg" ]; then "$SDKM" "$pkg" > /dev/null; fi
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
 
       - name: Rust
