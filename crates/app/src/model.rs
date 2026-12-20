@@ -559,7 +559,13 @@ impl Category {
     /// sent: its site is the page or Referer the command carries, else `url`'s host.
     pub fn of_download(file_name: &str, url: &str, cmd: &mdm_ipc::Command) -> Category {
         let host = site_host(cmd.page_url.as_deref(), cmd.referer.as_deref(), url);
-        Self::of_site(file_name, host.as_deref())
+        let cat = Self::of_site(file_name, host.as_deref());
+        // A video the browser handed over under a name with no video type (a stream, a bare
+        // id): its type or address says it is one, so it goes to the Video folder.
+        if cat == Category::General && !Category::Video.deleted() && looks_like_video(cmd, url) {
+            return Category::Video;
+        }
+        cat
     }
 
     /// The sites this category is limited to, as Options writes them; empty: every site.
@@ -653,6 +659,25 @@ fn upper_list(exts: &[String]) -> String {
         .map(|e| e.to_ascii_uppercase())
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Whether a download's own type or address is a video's: a `video/*` type, a stream's
+/// playlist type, or a `.m3u8` / `.mpd` / `.mp4`-like address.
+fn looks_like_video(cmd: &mdm_ipc::Command, url: &str) -> bool {
+    let mime = cmd.mime.as_deref().unwrap_or("").to_ascii_lowercase();
+    if mime.starts_with("video/") || mime.contains("mpegurl") || mime.contains("dash+xml") {
+        return true;
+    }
+    let path = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    [
+        ".m3u8", ".mpd", ".mp4", ".m4v", ".webm", ".mkv", ".flv", ".mov", ".ts",
+    ]
+    .iter()
+    .any(|e| path.ends_with(e))
 }
 
 /// The base folder that categories without their own folder live under (#556): General's
