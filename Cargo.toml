@@ -5,7 +5,7 @@ members = ["crates/*"]
 exclude = ["fuzz"]
 
 [workspace.package]
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 rust-version = "1.98"
 license = "GPL-3.0-or-later"
@@ -361,17 +361,17 @@ windows-link-0101 = { git = "https://github.com/anefzaoui/windows-link.git", rev
 # 768-bit prime instead of RFC 2409's, which libtorrent-based clients (qBittorrent, Deluge) never
 # answered (#3131).
 # Every crate of that repository from the same commit.
-librqbit = { git = "https://github.com/anefzaoui/rqbit.git", rev = "088b5c987a2ded11c0141cbe806e570d11e90c4f" }
-librqbit-bencode = { git = "https://github.com/anefzaoui/rqbit.git", rev = "088b5c987a2ded11c0141cbe806e570d11e90c4f" }
-librqbit-buffers = { git = "https://github.com/anefzaoui/rqbit.git", rev = "088b5c987a2ded11c0141cbe806e570d11e90c4f" }
-librqbit-clone-to-owned = { git = "https://github.com/anefzaoui/rqbit.git", rev = "088b5c987a2ded11c0141cbe806e570d11e90c4f" }
-librqbit-core = { git = "https://github.com/anefzaoui/rqbit.git", rev = "088b5c987a2ded11c0141cbe806e570d11e90c4f" }
-librqbit-dht = { git = "https://github.com/anefzaoui/rqbit.git", rev = "088b5c987a2ded11c0141cbe806e570d11e90c4f" }
-librqbit-lsd = { git = "https://github.com/anefzaoui/rqbit.git", rev = "088b5c987a2ded11c0141cbe806e570d11e90c4f" }
-librqbit-peer-protocol = { git = "https://github.com/anefzaoui/rqbit.git", rev = "088b5c987a2ded11c0141cbe806e570d11e90c4f" }
-librqbit-sha1-wrapper = { git = "https://github.com/anefzaoui/rqbit.git", rev = "088b5c987a2ded11c0141cbe806e570d11e90c4f" }
-librqbit-tracker-comms = { git = "https://github.com/anefzaoui/rqbit.git", rev = "088b5c987a2ded11c0141cbe806e570d11e90c4f" }
-librqbit-upnp = { git = "https://github.com/anefzaoui/rqbit.git", rev = "088b5c987a2ded11c0141cbe806e570d11e90c4f" }
+librqbit = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
+librqbit-bencode = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
+librqbit-buffers = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
+librqbit-clone-to-owned = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
+librqbit-core = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
+librqbit-dht = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
+librqbit-lsd = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
+librqbit-peer-protocol = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
+librqbit-sha1-wrapper = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
+librqbit-tracker-comms = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
+librqbit-upnp = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
 # librqbit's uTP (#1384) as merged upstream after 0.7.0, until a release has it
 # (ikatson/librqbit-utp#3, #4): on Windows, one packet sent to a closed port (or one oversized
 # datagram) no longer stops uTP for the whole session, and ringbuf 0.5.
