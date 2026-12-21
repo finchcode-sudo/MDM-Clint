@@ -17,7 +17,7 @@ use crate::trackers;
 
 /// The list used unless another address is given: ngosang/trackerslist's best trackers.
 pub const DEFAULT_LIST: &str =
-    "https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_best.txt";
+    "https://cdn.jsdelivr.net/gh/ngosang/trackerslist@master/trackers_best.txt";
 
 /// The most a list may weigh: a list of trackers is a few kilobytes; more isn't one.
 pub const MAX_LIST_BYTES: u64 = 256 * 1024;

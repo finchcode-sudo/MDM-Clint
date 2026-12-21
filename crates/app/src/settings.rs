@@ -1030,7 +1030,7 @@ impl Default for Settings {
             torrent_lsd: true,
             torrent_proxy: false,
             torrent_blocklist: String::new(),
-            torrent_public_trackers: false,
+            torrent_public_trackers: true,
             torrent_public_trackers_url: String::new(),
             torrent_extra_trackers: Vec::new(),
             torrent_watch_dir: String::new(),
