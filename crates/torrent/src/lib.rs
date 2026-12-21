@@ -2469,6 +2469,52 @@ fn chosen_counts(
     .ok()
 }
 
+/// How long a download's speed is averaged over: its finished pieces' bytes in this long.
+const SPEED_WINDOW: std::time::Duration = std::time::Duration::from_secs(8);
+
+/// Each downloading torrent's recent (time, verified bytes), by info hash, for [`measured_speed`].
+static SPEED_SAMPLES: std::sync::LazyLock<
+    std::sync::Mutex<
+        std::collections::HashMap<String, std::collections::VecDeque<(std::time::Instant, u64)>>,
+    >,
+> = std::sync::LazyLock::new(Default::default);
+
+/// The speed a torrent is really downloading at, bytes/s: the bytes it finished and verified over
+/// the last [`SPEED_WINDOW`]. librqbit's own estimate counts what peers send over a window of half
+/// a second, so after a resume it shows a burst (tens of MB/s with nothing finished) and falls
+/// from it; this one is 0 until bytes are really done, and is what the progress shows.
+fn measured_speed(hash: &str, downloading: bool, verified: u64) -> f64 {
+    let mut all = SPEED_SAMPLES.lock().unwrap();
+    if !downloading {
+        all.remove(hash);
+        return 0.0;
+    }
+    let now = std::time::Instant::now();
+    let samples = all.entry(hash.to_owned()).or_default();
+    // A count that went down (the files were checked again): start over.
+    if samples.back().is_some_and(|&(_, b)| verified < b) {
+        samples.clear();
+    }
+    if samples
+        .back()
+        .is_none_or(|&(t, _)| now.duration_since(t) >= std::time::Duration::from_millis(250))
+    {
+        samples.push_back((now, verified));
+    }
+    while samples
+        .front()
+        .is_some_and(|&(t, _)| now.duration_since(t) > SPEED_WINDOW)
+    {
+        samples.pop_front();
+    }
+    match (samples.front(), samples.back()) {
+        (Some(&(t0, b0)), Some(&(t1, b1))) if t1.duration_since(t0).as_secs_f64() >= 1.0 => {
+            (b1.saturating_sub(b0)) as f64 / t1.duration_since(t0).as_secs_f64()
+        }
+        _ => 0.0,
+    }
+}
+
 /// A torrent's numbers now: waits while librqbit holds its state (#693).
 fn stats_of(h: &librqbit::ManagedTorrent, hash: &str, checks: &Checks) -> Stats {
     let s = h.stats();
@@ -2500,7 +2546,7 @@ fn stats_of(h: &librqbit::ManagedTorrent, hash: &str, checks: &Checks) -> Stats 
         total,
         uploaded: s.uploaded_bytes,
         fetched: live.map_or(0, |l| l.snapshot.fetched_bytes),
-        down_speed: live.map_or(0.0, |l| mib(l.download_speed.mbps)),
+        down_speed: measured_speed(hash, phase == Phase::Downloading, s.progress_bytes),
         up_speed: live.map_or(0.0, |l| mib(l.upload_speed.mbps)),
         file_done: s.file_progress.clone(),
         peers_live: live.map_or(0, |l| l.snapshot.peer_stats.live as usize),
