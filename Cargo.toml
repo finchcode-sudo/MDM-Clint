@@ -361,17 +361,17 @@ windows-link-0101 = { git = "https://github.com/anefzaoui/windows-link.git", rev
 # 768-bit prime instead of RFC 2409's, which libtorrent-based clients (qBittorrent, Deluge) never
 # answered (#3131).
 # Every crate of that repository from the same commit.
-librqbit = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
-librqbit-bencode = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
-librqbit-buffers = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
-librqbit-clone-to-owned = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
-librqbit-core = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
-librqbit-dht = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
-librqbit-lsd = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
-librqbit-peer-protocol = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
-librqbit-sha1-wrapper = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
-librqbit-tracker-comms = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
-librqbit-upnp = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "27a1f4bae90663b968facb491ccc82ce529150b1" }
+librqbit = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "612f7d75b877abb873646f8e2c2938d0aa48f737" }
+librqbit-bencode = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "612f7d75b877abb873646f8e2c2938d0aa48f737" }
+librqbit-buffers = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "612f7d75b877abb873646f8e2c2938d0aa48f737" }
+librqbit-clone-to-owned = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "612f7d75b877abb873646f8e2c2938d0aa48f737" }
+librqbit-core = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "612f7d75b877abb873646f8e2c2938d0aa48f737" }
+librqbit-dht = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "612f7d75b877abb873646f8e2c2938d0aa48f737" }
+librqbit-lsd = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "612f7d75b877abb873646f8e2c2938d0aa48f737" }
+librqbit-peer-protocol = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "612f7d75b877abb873646f8e2c2938d0aa48f737" }
+librqbit-sha1-wrapper = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "612f7d75b877abb873646f8e2c2938d0aa48f737" }
+librqbit-tracker-comms = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "612f7d75b877abb873646f8e2c2938d0aa48f737" }
+librqbit-upnp = { git = "https://github.com/finchcode-sudo/rqbit.git", rev = "612f7d75b877abb873646f8e2c2938d0aa48f737" }
 # librqbit's uTP (#1384) as merged upstream after 0.7.0, until a release has it
 # (ikatson/librqbit-utp#3, #4): on Windows, one packet sent to a closed port (or one oversized
 # datagram) no longer stops uTP for the whole session, and ringbuf 0.5.
