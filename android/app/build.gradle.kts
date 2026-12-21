@@ -146,6 +146,14 @@ android {
     }
 
     signingConfigs {
+        // The debug key lives in the repository (android/app/mdm-debug.keystore), so every build
+        // is signed alike and a new APK installs over the old one.
+        getByName("debug") {
+            storeFile = file("mdm-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         releaseKeystore?.let { props ->
             create("release") {
                 storeFile = File(props.getProperty("storeFile"))
