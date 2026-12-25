@@ -286,27 +286,39 @@ pub fn filter_magnet(magnet: &str, proxied: bool) -> String {
     format!("{}?{}", &url[..url::Position::AfterPath], kept.join("&"))
 }
 
-/// Well-known public trackers, used only for a magnet that names none: with the DHT alone, the
-/// file list can take minutes to come.
+/// Well-known public trackers, added to every magnet's look-up: with the DHT alone, or a
+/// magnet's own trackers dead, the file list can take minutes to come, or never.
 pub const FALLBACK_TRACKERS: &[&str] = &[
     "udp://tracker.opentrackr.org:1337/announce",
-    "udp://open.demonii.com:1337/announce",
     "udp://open.stealth.si:80/announce",
     "udp://tracker.torrent.eu.org:451/announce",
     "udp://exodus.desync.com:6969/announce",
     "udp://explodie.org:6969/announce",
     "udp://opentracker.io:6969/announce",
+    "udp://open.tracker.cl:1337/announce",
+    "udp://tracker.tiny-vps.com:6969/announce",
+    "udp://tracker.dler.org:6969/announce",
+    "udp://tracker.0x7c0.com:6969/announce",
+    "udp://wepzone.net:6969/announce",
+    "udp://ipv4.rer.lol:2710/announce",
+    "udp://tracker1.bt.moack.co.kr:80/announce",
+    "https://tracker.tamersunion.org:443/announce",
+    "https://tracker.gbitt.info:443/announce",
     "http://tracker.opentrackr.org:1337/announce",
 ];
 
-/// `magnet` (already filtered) with [`FALLBACK_TRACKERS`] added when it has no tracker of its
-/// own. A magnet that names trackers (a private torrent's always does) is left as it is.
+/// `magnet` (already filtered) with the [`FALLBACK_TRACKERS`] it doesn't name yet added: a
+/// magnet's own trackers are often dead, and the look-up then waited on the DHT alone.
 pub fn with_fallback(magnet: &str, proxied: bool) -> String {
-    if !in_magnet(magnet).is_empty() || !magnet.contains('?') {
+    if !magnet.contains('?') {
         return magnet.to_owned();
     }
+    let own = in_magnet(magnet);
     let mut out = magnet.to_owned();
-    for t in FALLBACK_TRACKERS.iter().filter(|t| allowed(t, proxied)) {
+    for t in FALLBACK_TRACKERS
+        .iter()
+        .filter(|t| allowed(t, proxied) && !own.iter().any(|o| o == **t))
+    {
         if !out.ends_with('?') {
             out.push('&');
         }
