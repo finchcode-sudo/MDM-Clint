@@ -580,6 +580,11 @@ pub struct Stats {
     pub file_done: Vec<u64>,
     pub peers_live: usize,
     pub peers_seen: usize,
+    /// Of the known peers: being connected to, waiting their turn, and given up on (a connection
+    /// that failed or dropped).
+    pub peers_connecting: usize,
+    pub peers_queued: usize,
+    pub peers_dead: usize,
     /// Other peers with the whole torrent (seeds) as far as MDM knows (#2746): the larger of
     /// the seeds its trackers count (the middle of their recent counts, less this computer
     /// once finished) and the addresses seen with every piece since it started.
@@ -2551,6 +2556,9 @@ fn stats_of(h: &librqbit::ManagedTorrent, hash: &str, checks: &Checks) -> Stats 
         file_done: s.file_progress.clone(),
         peers_live: live.map_or(0, |l| l.snapshot.peer_stats.live as usize),
         peers_seen: live.map_or(0, |l| l.snapshot.peer_stats.seen as usize),
+        peers_connecting: live.map_or(0, |l| l.snapshot.peer_stats.connecting as usize),
+        peers_queued: live.map_or(0, |l| l.snapshot.peer_stats.queued as usize),
+        peers_dead: live.map_or(0, |l| l.snapshot.peer_stats.dead as usize),
         other_seeds: other_seeds(
             h.tracker_swarm().and_then(|t| t.seeders),
             s.finished,

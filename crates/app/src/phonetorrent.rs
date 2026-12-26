@@ -177,6 +177,16 @@ impl App {
                                     ("known", &crate::i18n::integer(s.peers_seen as u64)),
                                 ],
                             );
+                            // Where the known peers stand, so a torrent that connects to none shows
+                            // whether they are being tried, waiting, or failed.
+                            let peers = if s.peers_live == 0 && s.peers_seen > 0 {
+                                format!(
+                                    "{peers}\n(connecting {}, queued {}, failed {})",
+                                    s.peers_connecting, s.peers_queued, s.peers_dead
+                                )
+                            } else {
+                                peers
+                            };
                             field(ui, "peers", crate::i18n::t("Peers"), &peers, "");
                             field(
                                 ui,
